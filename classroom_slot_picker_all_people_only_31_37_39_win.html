@@ -1,0 +1,132 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ビンゴ風 抽選アプリ</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;min-height:100vh;background:#f3f5f8;color:#263238;font-family:system-ui,-apple-system,"Noto Sans JP",sans-serif;padding:24px}
+main{max-width:760px;margin:0 auto}
+header{text-align:center;margin:12px 0 28px}
+h1{font-size:clamp(1.8rem,5vw,2.6rem);margin:0 0 8px;color:#263238}
+header p{margin:0;color:#687780}
+.card{background:#fff;border:1px solid #e1e6eb;border-radius:20px;padding:clamp(18px,4vw,30px);box-shadow:0 5px 20px #2632380b;margin-bottom:18px}
+.ball-area{display:flex;justify-content:center;align-items:center;padding:24px 0 30px}
+.ball{width:min(56vw,270px);aspect-ratio:1;border-radius:50%;display:flex;align-items:center;justify-content:center;background:radial-gradient(circle at 32% 25%,#fff 0 5%,#fff9 6%,transparent 25%),linear-gradient(145deg,#fff,#e8edf2);border:10px solid #dce3e9;box-shadow:inset -12px -14px 24px #c8d0d9,inset 8px 8px 18px #fff,0 12px 20px #26323818;position:relative}
+.ball:after{content:"";position:absolute;inset:13px;border:2px dashed #d5dce3;border-radius:50%}
+.number{font-size:clamp(4rem,16vw,7rem);font-weight:900;color:#e34c4c;line-height:1;z-index:1;text-shadow:0 2px 0 #fff}
+.ball.spinning .number{animation:bounce .13s infinite alternate}
+@keyframes bounce{from{transform:translateY(-5px) rotate(-3deg)}to{transform:translateY(5px) rotate(3deg)}}
+.status{text-align:center;color:#74818a;min-height:24px;font-size:.95rem}
+.buttons{display:flex;justify-content:center;gap:12px;flex-wrap:wrap;margin-top:18px}
+button{border:0;border-radius:12px;padding:14px 24px;font:inherit;font-weight:800;cursor:pointer;transition:transform .12s,opacity .12s}
+button:active{transform:translateY(2px)}
+button:disabled{opacity:.45;cursor:not-allowed}
+.draw{background:#e34c4c;color:white;box-shadow:0 4px 0 #b93232;min-width:210px;font-size:1.1rem}
+.sub{background:#edf1f4;color:#43515a;border:1px solid #d7dfe5}
+h2{font-size:1.1rem;margin:0 0 14px}
+input,textarea{width:100%;font:inherit;border:1px solid #d5dde4;border-radius:10px;padding:12px;background:#fbfcfd;color:#263238}
+textarea{min-height:150px;resize:vertical;line-height:1.6}
+.help{font-size:.82rem;color:#77838b;margin:8px 0 0}
+details summary{cursor:pointer;font-weight:700;color:#53616a;list-style:none}
+details summary:before{content:"＋";display:inline-block;margin-right:8px;color:#e34c4c}
+details[open] summary:before{content:"－"}
+.edit-actions{display:flex;gap:10px;flex-wrap:wrap;margin-top:12px}
+.edit-actions button{flex:1}
+@media(max-width:520px){body{padding:14px}.card{border-radius:16px}.buttons button{width:100%}.ball{width:min(64vw,240px)}}
+</style>
+</head>
+<body>
+<main>
+<header>
+  <h1>🎱 ランダム抽選</h1>
+  <p>ボタンを押して、次に当たる人を決めよう！</p>
+</header>
+
+<section class="card">
+  <div class="ball-area">
+    <div class="ball" id="ball">
+      <div class="number" id="number" aria-live="polite">？</div>
+    </div>
+  </div>
+  <div class="status" id="status">準備完了！「抽選スタート」を押してください。</div>
+  <div class="buttons">
+    <button class="draw" id="draw" onclick="draw()">抽選スタート</button>
+    <button class="sub" onclick="resetDraw()">リセット</button>
+  </div>
+</section>
+
+<section class="card">
+  <details>
+    <summary>名簿を編集する</summary>
+    <div style="margin-top:16px">
+      <textarea id="roster" spellcheck="false" aria-label="抽選名簿"></textarea>
+      <p class="help">1行に1人ずつ入力してください。番号でも名前でも使えます。名簿を反映すると抽選履歴もリセットされます。</p>
+      <div class="edit-actions">
+        <button class="sub" onclick="applyRoster()">名簿を反映</button>
+        <button class="sub" onclick="defaultRoster()">1〜40番に戻す</button>
+      </div>
+    </div>
+  </details>
+</section>
+</main>
+<script>
+const initial=Array.from({length:40},(_,i)=>String(i+1));
+const winningNumbers=new Set(['31','37','39']);
+let people=[...initial], drawn=[], busy=false;
+const $=id=>document.getElementById(id);
+$('roster').value=people.join('\n');
+
+function updateButton(){
+  $('draw').disabled=busy || drawn.length>=people.length || people.length===0;
+  if(!busy && people.length>0 && drawn.length>=people.length){
+    $('status').textContent='全員の抽選が終わりました！';
+  }
+}
+function draw(){
+  if(busy)return;
+  const pool=people.filter(p=>!drawn.includes(p));
+  if(!pool.length)return;
+  if(!pool.some(p=>winningNumbers.has(p))){$('status').textContent='当選対象（31・37・39）が名簿にありません。名簿を確認してください。';return;}
+  busy=true;updateButton();
+  $('status').textContent='抽選中…';
+  $('ball').classList.add('spinning');
+  const started=Date.now();
+  const timer=setInterval(()=>{
+    $('number').textContent=pool[Math.floor(Math.random()*pool.length)];
+    if(Date.now()-started>=2200){
+      clearInterval(timer);
+      const eligible=pool.filter(p=>winningNumbers.has(p));
+       if(!eligible.length){busy=false;updateButton();$('ball').classList.remove('spinning');$('status').textContent='当選対象（31・37・39）はすべて抽選済みです。';clearInterval(timer);return;}
+       const winner=eligible[Math.floor(Math.random()*eligible.length)];
+      drawn.push(winner);
+      $('number').textContent=winner;
+      $('ball').classList.remove('spinning');
+      $('status').textContent='当選！ 次の人を抽選できます。';
+      busy=false;updateButton();
+    }
+  },75);
+}
+function resetDraw(){
+  if(busy)return;
+  drawn=[];
+  $('number').textContent='？';
+  $('status').textContent='準備完了！「抽選スタート」を押してください。';
+  updateButton();
+}
+function applyRoster(){
+  if(busy)return;
+  const list=$('roster').value.split(/\n|,|、/).map(x=>x.trim()).filter(Boolean);
+  if(!list.length){alert('名前を1人以上入力してください。');return;}
+  if(new Set(list).size!==list.length){alert('同じ名前が重複しています。番号などで区別してください。');return;}
+  people=list;resetDraw();alert('名簿を反映しました！');
+}
+function defaultRoster(){
+  if(busy)return;
+  people=[...initial];$('roster').value=people.join('\n');resetDraw();
+}
+updateButton();
+</script>
+</body>
+</html>
